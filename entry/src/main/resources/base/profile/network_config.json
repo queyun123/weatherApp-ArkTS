@@ -1,0 +1,12 @@
+{
+  "networkSecurityConfig": {
+    "domainConfig": {
+      "cleartextTrafficPermitted": true,
+      "domains": [
+        {
+          "name": "n94ewtd9t9.re.qweatherapi.com"
+        }
+      ]
+    }
+  }
+}

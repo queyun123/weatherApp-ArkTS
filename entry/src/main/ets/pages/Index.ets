@@ -1,7 +1,7 @@
 import { HttpUtil } from '../utils/HttpUtil';
+import { StorageUtil } from '../utils/StorageUtil';
 import { WEATHER_CONFIG, getWeatherIcon, DEFAULT_CITIES } from '../utils/Constants';
 import { WeatherNow, CityInfo } from '../model/WeatherData';
-//import { Axis } from '@ohos/ui_kit';
 
 @Entry
 @Component
@@ -15,59 +15,131 @@ struct Index {
   @State icon: string = '🌤️';
   @State isLoading: boolean = true;
   @State updateTime: string = '';
+  @State windScale: string = '';
 
-  onPageShow() {
+  // 页面显示时加载数据
+  async onPageShow() {
     console.log('页面显示，加载天气数据');
-    this.loadWeatherData();
+
+    // 1. 从本地存储加载上次选择的城市
+    await this.loadLastCity();
+
+    // 2. 加载天气数据
+    await this.loadWeatherData();
   }
 
+  // 从本地存储加载上次选择的城市
+  async loadLastCity() {
+    try {
+      const lastCity = await StorageUtil.getLastCity();
+      if (lastCity) {
+        this.currentCity = lastCity.name;
+        this.cityId = lastCity.id;
+        console.log('从存储加载城市:', lastCity);
+      }
+    } catch (error) {
+      console.error('加载存储城市失败:', JSON.stringify(error));
+    }
+  }
+
+  // 加载天气数据（使用新的HttpUtil）
   async loadWeatherData() {
     this.isLoading = true;
 
-    // 使用模拟数据（避免API问题）
-    this.setMockData();
-    this.isLoading = false;
-
-    // 如果要使用真实API，取消注释下面代码
-    /*
     try {
-      const url = `${WEATHER_CONFIG.BASE_URL}?location=${this.cityId}&key=${WEATHER_CONFIG.API_KEY}`;
-      const data = await HttpUtil.get(url);
+      console.log('开始获取天气数据，城市ID:', this.cityId);
 
-      if (data && data.code === '200') {
-        this.temperature = data.now.temp;
-        this.weatherText = data.now.text;
-        this.humidity = data.now.humidity + '%';
-        this.wind = data.now.windDir + ' ' + data.now.windScale + '级';
-        this.icon = getWeatherIcon(data.now.text);
-        this.updateTime = new Date().toLocaleTimeString().substring(0, 5);
+      // 使用新的HttpUtil获取天气数据
+      const weatherData = await HttpUtil.getWeatherByCityId(this.cityId);
+
+      if (weatherData && weatherData.code === '200') {
+        console.log('天气数据获取成功:', weatherData);
+
+        // 更新UI状态
+        this.temperature = weatherData.now.temp;
+        this.weatherText = weatherData.now.text;
+        this.humidity = weatherData.now.humidity + '%';
+        this.wind = weatherData.now.windDir;
+        this.windScale = weatherData.now.windScale;
+        this.icon = getWeatherIcon(weatherData.now.text);
+
+        // 格式化更新时间
+        if (weatherData.updateTime) {
+          const timePart = weatherData.updateTime.split('T')[1];
+          if (timePart) {
+            this.updateTime = timePart.substring(0, 5);
+          } else {
+            this.updateTime = new Date().toLocaleTimeString().substring(0, 5);
+          }
+        } else {
+          this.updateTime = new Date().toLocaleTimeString().substring(0, 5);
+        }
+
+        // 保存当前城市到存储
+        await this.saveCurrentCity();
+
       } else {
+        console.error('天气数据格式错误');
         this.setMockData();
       }
     } catch (error) {
-      console.error('获取天气异常:', error);
+      console.error('获取天气数据异常:', JSON.stringify(error));
       this.setMockData();
     }
 
     this.isLoading = false;
-    */
   }
 
+  // 模拟数据（备用方案）
   setMockData() {
     console.log('使用模拟数据');
     this.temperature = '24';
     this.weatherText = '晴';
     this.humidity = '65%';
-    this.wind = '东南风 2级';
+    this.wind = '东南风';
+    this.windScale = '2';
     this.icon = '☀️';
     this.updateTime = new Date().toLocaleTimeString().substring(0, 5);
   }
 
-  switchCity(cityName: string, cityId: string) {
+  // 切换城市
+  async switchCity(cityName: string, cityId: string) {
     console.log('切换城市:', cityName, cityId);
+
+    // 更新状态
     this.currentCity = cityName;
     this.cityId = cityId;
-    this.loadWeatherData();
+
+    // 保存到本地存储
+    await StorageUtil.saveSelectedCity(cityName, cityId);
+
+    // 重新加载天气数据
+    await this.loadWeatherData();
+  }
+
+  // 保存当前城市到存储
+  async saveCurrentCity() {
+    try {
+      await StorageUtil.saveSelectedCity(this.currentCity, this.cityId);
+      console.log('城市已保存到存储');
+    } catch (error) {
+      console.error('保存城市失败:', JSON.stringify(error));
+    }
+  }
+
+  // 搜索城市（如果需要的话）
+  async searchCity(cityName: string) {
+    try {
+      const cities = await HttpUtil.searchCitiesByName(cityName);
+      if (cities && cities.length > 0) {
+        // 这里可以处理搜索结果，比如跳转到选择页面
+        console.log('搜索到城市:', cities);
+        return cities;
+      }
+    } catch (error) {
+      console.error('搜索城市失败:', JSON.stringify(error));
+    }
+    return [];
   }
 
   build() {
@@ -152,7 +224,7 @@ struct Index {
                   Text('风力')
                     .fontSize(14)
                     .fontColor('#666666')
-                  Text(this.wind)
+                  Text(`${this.wind} ${this.windScale}级`)
                     .fontSize(16)
                     .fontWeight(FontWeight.Medium)
                     .fontColor('#4A90E2')
@@ -168,7 +240,7 @@ struct Index {
           .shadow({ radius: 15, color: '#00000020' })
           .alignItems(HorizontalAlign.Center)
 
-          // 热门城市快速切换 - 用Row替代Flow
+          // 热门城市快速切换
           Column({ space: 15 }) {
             Text('热门城市')
               .fontSize(18)
@@ -177,7 +249,6 @@ struct Index {
               .alignSelf(ItemAlign.Start)
               .margin({ left: 20 })
 
-            // 使用Row和Scroll替代Flow
             Scroll() {
               Row({ space: 10 }) {
                 ForEach(DEFAULT_CITIES, (city: CityInfo) => {
@@ -200,7 +271,7 @@ struct Index {
             }
             .scrollable(ScrollDirection.Horizontal)
             .width('100%')
-              .height(50)
+            .height(50)
           }
           .width('100%')
 
@@ -225,10 +296,9 @@ struct Index {
           }
           .width('100%')
 
-          // 天气建议 - 移除图片引用
+          // 天气建议
           Column({ space: 10 }) {
             Row() {
-              // 使用文本替代图片
               Text('💡')
                 .fontSize(20)
                 .margin({ right: 10 })
@@ -252,6 +322,32 @@ struct Index {
           .backgroundColor('#E8F4FD')
           .borderRadius(16)
           .margin({ bottom: 30 })
+
+          // 测试按钮（可选，调试用）
+          Row({ space: 20 }) {
+            Button('测试存储', { type: ButtonType.Normal })
+              .width(120)
+              .height(40)
+              .backgroundColor('#F0F8FF')
+              .fontColor('#4A90E2')
+              .onClick(async () => {
+                const city = await StorageUtil.getLastCity();
+                console.log('当前存储的城市:', city);
+              })
+
+            Button('清空存储', { type: ButtonType.Normal })
+              .width(120)
+              .height(40)
+              .backgroundColor('#FFE4E4')
+              .fontColor('#FF6B6B')
+              .onClick(async () => {
+                await StorageUtil.clearAllData();
+                console.log('存储已清空');
+              })
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.Center)
+          .margin({ bottom: 20 })
         }
         .width('100%')
       }
@@ -283,15 +379,16 @@ struct Index {
   }
 
   getWeatherTip(): string {
-    if (this.weatherText.includes('雨')) {
+    const text = this.weatherText;
+    if (text.includes('雨')) {
       return '今天有雨，出门请记得带伞，注意行车安全。';
-    } else if (this.weatherText.includes('晴')) {
+    } else if (text.includes('晴')) {
       return '天气晴朗，适合户外活动，注意防晒和补水。';
-    } else if (this.weatherText.includes('云')) {
+    } else if (text.includes('云')) {
       return '多云天气，气温适宜，适合外出散步。';
-    } else if (this.weatherText.includes('风')) {
+    } else if (text.includes('风')) {
       return '今天风力较大，请注意防风。';
-    } else if (this.weatherText.includes('雪')) {
+    } else if (text.includes('雪')) {
       return '今天有雪，请注意防寒保暖。';
     } else {
       return '天气状况良好，祝您有愉快的一天！';

@@ -14,6 +14,11 @@ export interface CityInfo {
   id: string;
 }
 
+export interface WeatherApiResponse {
+  now: WeatherNow;
+  updateTime: string;
+}
+
 // API响应格式
 export interface WeatherResponse {
   code: string;
@@ -23,5 +28,23 @@ export interface WeatherResponse {
 
 export interface CityResponse {
   code: string;
+  location: LocationInfo[];
+  refer?: ReferInfo;
+}
+
+export interface LocationInfo {
+  name: string;
+  id: string;
+  adm2?: string;
+  country?: string;
+}
+
+interface ReferInfo {
+  sources: string[];
+  license: string[];
+}
+
+export interface CitySearchResponse {
   location: CityInfo[];
 }
+

@@ -14,9 +14,12 @@ type WeatherIconMap = Record<string, string>;
 
 // 常量声明
 export const WEATHER_CONFIG: WeatherConfig = {
-  API_KEY: '你的KEY', // 替换为你的Key
-  BASE_URL: 'https://api.qweather.com/v7/weather/now',
-  CITY_URL: 'https://geoapi.qweather.com/v2/city/lookup'
+  // 1. 确认Key：请使用控制台显示的“凭据ID”，通常是纯字母数字
+  API_KEY: 'fa950eb2e10d40e7bb837cc0bbc2bdfb',
+  // 2. 核心修改：将基础API域名改为你的个人API Host
+  BASE_URL: 'https://n94ewtd9t9.re.qweatherapi.com/v7/weather/now',
+  // 3. 同步修改：地理信息查询的域名也需要更换
+  CITY_URL: 'https://n94ewtd9t9.re.qweatherapi.com/v2/city/lookup'
 };
 
 // 天气图标映射
